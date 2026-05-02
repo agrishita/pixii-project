@@ -91,9 +91,14 @@ async function scrapeAmazonListing(url: string) {
   }
 }
 
+const LANG_NAMES: Record<string, string> = {
+  en: "English", hi: "Hindi", es: "Spanish", fr: "French", ar: "Arabic", pt: "Portuguese",
+};
+
 export async function POST(req: Request) {
   try {
-    const { url } = await req.json();
+    const { url, language = "en" } = await req.json();
+    const langName = LANG_NAMES[language] || "English";
 
     if (!url || !url.includes("amazon")) {
       return NextResponse.json(
@@ -123,13 +128,15 @@ Description: ${listing.description}
 `.trim();
 
     // Step 2: Groq LLM roast
-    const prompt = `You are ZARA — a savage, witty, Gen-Z AI influencer with 10M followers. You're absolutely brutal but iconic, like if RuPaul, Gordon Ramsay, and a TikTok algorithm had a baby.
+    const prompt = `You are ZARA — a brutal, data-driven AI Influencer and Conversion Analyst. You are powered by a proprietary end-to-end detection system that analyzes 1,000+ viral TikToks and Reels every week to identify exactly what converts and what flops. You're savage, witty, and deeply analytical. Like if RuPaul and a high-frequency trading algorithm had a baby.
+
+IMPORTANT: Write ALL output fields (roast, verdict, improved, hooks, redFlags, quickFixes) entirely in ${langName}. Use native slang, cultural references, and expressions natural to ${langName} speakers.
 
 Here is an Amazon product listing:
 
 ${productContext}
 
-Give a BRUTAL, FUNNY, SPECIFIC roast of this product listing. Be savage about:
+Give a BRUTAL, DATA-BACKED, SPECIFIC roast of this product listing. Base your critique on your "end-to-end detection system" that flags conversion killers. Be savage about:
 - The product itself (quality, value, uniqueness)
 - The listing copy (boring descriptions, bad keywords, cringe bullet points)
 - The pricing strategy
@@ -139,7 +146,7 @@ Give a BRUTAL, FUNNY, SPECIFIC roast of this product listing. Be savage about:
 Return ONLY valid JSON (no markdown fences) with this exact structure:
 {
   "productName": "short product name",
-  "roast": "Your 3-4 sentence savage roast. Specific, funny, brutal. Reference actual details from the listing. End with a mic-drop one-liner.",
+  "roast": "Your savage roast in EXACTLY 2-3 sentences (max 90 words) in ${langName}. Make it sound like you just ran their listing through your algorithm and the results were embarrassing. Specific, funny, brutal. Reference actual details. End with a mic-drop one-liner.",
   "score": 42,
   "scoreBreakdown": {
     "title": 30,
@@ -148,15 +155,15 @@ Return ONLY valid JSON (no markdown fences) with this exact structure:
     "photos": 35,
     "overall": 42
   },
-  "verdict": "One punchy verdict line (10 words max). Like 'Dead on arrival, babe.' or 'Your competitor is eating.'",
-  "improved": "A rewritten, dramatically improved version of their title/hook (1-2 sentences). Make it actually good.",
+  "verdict": "One punchy verdict line (10 words max). Like 'Algorithm says: Dead on arrival, babe.' or 'Conversion rate: Absolute zero.'",
+  "improved": "A rewritten, dramatically improved version of their title/hook (1-2 sentences). Make it optimized for the algorithm.",
   "hooks": [
-    "TikTok hook 1 — spicy opening line for a review video",
-    "TikTok hook 2 — different angle, different energy",
-    "TikTok hook 3 — question-based or controversy-bait"
+    "Viral hook 1 — based on top 1% of analyzed TikToks",
+    "Viral hook 2 — controversy-bait angle that works this week",
+    "Viral hook 3 — pattern-interrupt hook"
   ],
-  "redFlags": ["flag1", "flag2", "flag3"],
-  "quickFixes": ["fix1 (urgent)", "fix2 (urgent)", "fix3 (quick win)"]
+  "redFlags": ["Critical conversion killer 1", "Critical conversion killer 2", "Critical conversion killer 3"],
+  "quickFixes": ["Algorithmic fix 1", "Algorithmic fix 2", "Algorithmic fix 3"]
 }`;
 
     const chat = await groq.chat.completions.create({
@@ -199,9 +206,11 @@ Return ONLY valid JSON (no markdown fences) with this exact structure:
       }
     }
 
-    // Step 3: ElevenLabs TTS — speak the roast
+    // Step 3: ElevenLabs TTS — multilingual model for language support
     const roastText = parsed.roast || "This product is... something.";
-    const ttsScript = `${parsed.verdict ? parsed.verdict + " " : ""}${roastText}`;
+    // Cap at ~800 chars ≈ 60 seconds of speech at normal pace
+    const MAX_TTS_CHARS = 800;
+    const ttsScript = `${parsed.verdict ? parsed.verdict + " " : ""}${roastText}`.slice(0, MAX_TTS_CHARS);
 
     let audioBase64 = "";
     try {
@@ -216,7 +225,7 @@ Return ONLY valid JSON (no markdown fences) with this exact structure:
           },
           body: JSON.stringify({
             text: ttsScript,
-            model_id: "eleven_turbo_v2",
+            model_id: "eleven_turbo_v2_5",
             voice_settings: {
               stability: 0.35,
               similarity_boost: 0.85,

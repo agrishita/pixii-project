@@ -10,14 +10,21 @@ function getAuthHeader(): string {
   return `Basic ${encoded}`;
 }
 
-// A reliable public face image for the AI influencer avatar
-// D-ID's own sample image — guaranteed to pass moderation
-const PRESENTER_IMAGE =
-  "https://d-id-public-bucket.s3.us-west-2.amazonaws.com/alice.jpg";
+const DEFAULT_PRESENTER = "v2_public_Amber@0zSz8kflCN"; // Amber (High quality video avatar)
+
+// Microsoft Azure voice IDs per language (D-ID free tier supported)
+const DID_VOICES: Record<string, string> = {
+  en: "en-US-AriaNeural",
+  hi: "hi-IN-SwaraNeural",
+  es: "es-ES-ElviraNeural",
+  fr: "fr-FR-DeniseNeural",
+  ar: "ar-AE-FatimaNeural",
+  pt: "pt-BR-FranciscaNeural",
+};
 
 export async function POST(req: Request) {
   try {
-    const { script } = await req.json();
+    const { script, avatarImageUrl, language = "en" } = await req.json();
 
     if (!script || typeof script !== "string") {
       return NextResponse.json({ error: "No script provided" }, { status: 400 });
@@ -27,31 +34,31 @@ export async function POST(req: Request) {
 
     // Cap at ~800 chars ≈ 60 seconds of speech
     const trimmedScript = script.slice(0, 800);
+    const presenterImage = avatarImageUrl || DEFAULT_PRESENTER;
+    const voiceId = DID_VOICES[language] || DID_VOICES["en"];
 
-    // Step 1: Create the talk — POST /talks
+    // Step 1: Create the clip — POST /clips
+
     const createBody = {
-      source_url: PRESENTER_IMAGE,
+      presenter_id: presenterImage, // Here presenterImage is actually the presenter_id
       script: {
         type: "text",
         input: trimmedScript,
         provider: {
           type: "microsoft",
-          voice_id: "en-US-AriaNeural", // Expressive, sassy female voice
-          voice_config: {
-            style: "Excited", // Energetic influencer vibe
-          },
+          voice_id: voiceId,
+          voice_config: { style: "Excited" },
         },
       },
       config: {
         fluent: true,
         pad_audio: 0.5,
-        stitch: true, // Show full body/frame, not just cropped face
       },
     };
 
-    console.log("Creating D-ID talk:", JSON.stringify(createBody, null, 2));
+    console.log("Creating D-ID talk (ElevenLabs voice):", JSON.stringify(createBody, null, 2));
 
-    const createRes = await fetch(`${DID_API}/talks`, {
+    const createRes = await fetch(`${DID_API}/clips`, {
       method: "POST",
       headers: {
         Authorization: auth,
@@ -102,7 +109,7 @@ export async function POST(req: Request) {
     for (let i = 0; i < MAX_POLLS; i++) {
       await new Promise((r) => setTimeout(r, POLL_INTERVAL_MS));
 
-      const statusRes = await fetch(`${DID_API}/talks/${talkId}`, {
+      const statusRes = await fetch(`${DID_API}/clips/${talkId}`, {
         headers: {
           Authorization: auth,
           Accept: "application/json",
@@ -160,7 +167,7 @@ export async function GET(req: Request) {
 
   const auth = getAuthHeader();
   try {
-    const res = await fetch(`${DID_API}/talks/${talkId}`, {
+    const res = await fetch(`${DID_API}/clips/${talkId}`, {
       headers: { Authorization: auth, Accept: "application/json" },
     });
     const data = await res.json();
